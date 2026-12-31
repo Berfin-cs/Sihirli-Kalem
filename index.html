@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sihirli Kalem</title>
+<meta name="claude:search" content="Sihirli Kalem, okul öncesi ve ilkokul için çizerek oynanan Türkçe bir eğitim oyunu. Çocuk kaleminin rengini seçer, güneş, bulut, tohum ve solucan çizerek bir yapay zekayı eğitir, sonra eğittiği kalemle kurumuş bir bahçeyi yeşertir ve bitkilerin nelere ihtiyaç duyduğunu keşfeder. Yüzü olan çizgi film bitkileri, çitte yürüyen bir salyangoz saat, insan sesiyle seslendirilmiş masalsı replikler, müzik kutusu ezgisi ve öğretmen raporu vardır.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap">
+<style>
+/* Palet: gökyüzü turkuazı + bitki yeşili + kalem pembesi. Oyun tek (gündüz) paletle çalışır. */
+:root{--ink:#3a2148;--pink:#ff4f8b;--pinkd:#c92a66;--sun:#ffc928;--paper:#fffaf0;--leaf:#3fae5a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;color-scheme:light;background:#7fd3ee;color:var(--ink);font:500 18px/1.35 "Baloo 2","Trebuchet MS",sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;padding:0}
+button:focus-visible{outline:4px solid #fff;outline-offset:2px;box-shadow:0 0 0 8px var(--ink)}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+.big{background:var(--pink);color:#fff;font-weight:800;font-size:28px;padding:10px 38px;border-radius:99px;box-shadow:0 7px 0 var(--pinkd);transition:transform .1s,box-shadow .1s}
+.big:active{transform:translateY(5px);box-shadow:0 2px 0 var(--pinkd)}
+.layer{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#stage .soft{transition:fill 1.6s}
+.sway{animation:sway 3.4s ease-in-out infinite alternate;transform-origin:0 0}
+@keyframes sway{from{rotate:-2.5deg}to{rotate:2.5deg}}
+.pop{animation:pop .6s cubic-bezier(.3,1.7,.5,1)}
+@keyframes pop{from{scale:.5}to{scale:1}}
+.drop{animation:drop .7s linear infinite}
+@keyframes drop{from{translate:0 0;opacity:1}85%{opacity:1}to{translate:0 var(--fall);opacity:0}}
+.ray{animation:ray 1.1s ease-in-out infinite alternate}
+@keyframes ray{from{opacity:.25}to{opacity:.6}}
+.spark{animation:spark 1.1s ease-out both}
+@keyframes spark{from{translate:0 0;scale:.2;opacity:1}to{translate:var(--dx) var(--dy);scale:1;opacity:0}}
+.think{animation:bob 1.6s ease-in-out infinite alternate}
+@keyframes bob{from{translate:0 0}to{translate:0 -8px}}
+.aim{animation:ray .5s ease-in-out infinite alternate}
+</style>
+<svg id="stage" role="img" aria-label="Çizim yapılan bahçe sahnesi"></svg>
+
+<style>
+#hud{position:fixed;inset:12px 12px auto;display:flex;align-items:flex-start;gap:10px;pointer-events:none}
+#hud>*{pointer-events:auto}
+#pen{width:84px;flex:none;margin-top:10px}
+#pen svg,.penart{display:block;width:100%;overflow:visible}
+#pen.talk{animation:talk .28s ease-in-out infinite alternate}
+@keyframes talk{from{rotate:-5deg}to{rotate:5deg}}
+#say{position:relative;background:var(--paper);border-radius:24px;padding:11px 20px;font-size:21px;font-weight:700;line-height:1.22;text-align:left;margin-top:6px;max-width:560px;box-shadow:0 5px 0 #3a214833}
+#say::before{content:"";position:absolute;left:-13px;top:20px;border:9px solid transparent;border-right-color:var(--paper);border-left:0;border-right-width:15px}
+#wait{height:6px;border-radius:9px;background:#3a21481f;margin-top:5px;overflow:hidden;visibility:hidden}
+#wait i{display:block;height:100%;width:0;background:var(--pen,var(--pink));border-radius:9px}
+#wait.on{visibility:visible}#wait.on i{width:100%;transition:width 1.35s linear}
+#tools{margin-left:auto;display:flex;gap:8px;flex:none}
+.tool{height:48px;min-width:48px;border-radius:99px;background:var(--paper);font-weight:700;font-size:17px;padding:0 13px;box-shadow:0 4px 0 #3a214833;display:flex;align-items:center;justify-content:center;gap:6px}
+.tool svg{width:24px;height:24px}
+#fix{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--paper);border-radius:99px;padding:9px 20px;font-weight:800;font-size:19px;box-shadow:0 5px 0 #3a214844}
+@media(max-width:760px){#hud{flex-wrap:wrap;inset:8px 8px auto}#pen{width:62px;order:2}#say{order:3;flex:1;font-size:18px;padding:8px 15px}#tools{order:1;flex-basis:100%;justify-content:flex-end}.tool{height:44px}}
+</style>
+<div id="hud" hidden>
+  <button id="pen" aria-label="Kalemin rengini değiştir"></button>
+  <button id="say" aria-label="Tekrar dinle"><span id="saytxt" aria-live="polite"></span><div id="wait"><i></i></div></button>
+  <div id="tools">
+    <div class="tool" id="score" aria-label="Yıldız sayısı"></div>
+    <button class="tool" id="mute" aria-label="Sesi aç veya kapat"></button>
+    <button class="tool" id="teach">Öğretmen</button>
+  </div>
+</div>
+<button id="fix" hidden>Yanlış bildin!</button>
+
+<style>
+#title{align-content:start;justify-items:center;text-align:center;padding-top:clamp(64px,8vh,90px);gap:6px;background:none;pointer-events:none}
+#title>*{pointer-events:auto}
+#title h1{font-weight:800;font-size:clamp(58px,12vw,128px);line-height:.95;color:#fff;-webkit-text-stroke:14px var(--ink);paint-order:stroke fill;letter-spacing:-.01em}
+#title p{font-weight:700;font-size:clamp(19px,2.6vw,27px);max-width:26em;line-height:1.2;margin-bottom:12px}
+#title .t2{position:fixed;right:12px;top:12px;font-weight:700;background:var(--paper);border-radius:99px;padding:8px 22px;min-height:44px}
+</style>
+<section id="title" class="layer">
+  <h1>Sihirli Kalem</h1>
+  <p>Yapay zekayı sen eğit, bahçeyi birlikte yeşertin!</p>
+  <button class="big" id="go">Başla</button>
+  <button class="t2" id="teach0">Öğretmen sayfası</button>
+</section>
+
+<style>
+#pens{background:#3a214859}
+#pens h2{font-size:clamp(27px,4vw,36px);font-weight:800;line-height:1.1}
+#plist{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px auto 20px;width:min(560px,80vw)}
+#plist button{padding:20px 4px 6px;border-radius:24px;font-weight:700;font-size:17px;transition:transform .2s,background .2s}
+#plist svg{width:min(66px,14vw);margin:0 auto 6px;overflow:visible;display:block;transition:transform .25s cubic-bezier(.3,1.8,.5,1)}
+#plist [aria-pressed=true]{background:#fff;box-shadow:0 6px 0 #e6d6e2,inset 0 0 0 4px var(--pen)}
+#plist [aria-pressed=true] svg{transform:translateY(-8px) rotate(-8deg) scale(1.08)}
+@media(max-width:560px){#plist{gap:4px;width:78vw}#plist button{font-size:14px}}
+@media(max-height:560px){#plist{grid-template-columns:repeat(8,minmax(0,1fr));width:86vw}}
+</style>
+<section id="pens" class="layer" hidden><div class="card">
+  <h2>Kalemini seç</h2>
+  <div id="plist"></div>
+  <button class="big" id="pok">Bu olsun!</button>
+</div></section>
+
+<style>
+#train{pointer-events:none;padding-top:104px}
+.card{pointer-events:auto;background:var(--paper);border-radius:34px;padding:16px 20px 20px;box-shadow:0 10px 0 #3a214833;text-align:center}
+#train h2{font-size:27px;font-weight:800;line-height:1.1;display:flex;align-items:center;justify-content:center;gap:10px}
+#train h2 svg{width:54px;height:54px}
+#paper{display:block;width:min(48vh,78vw,440px);aspect-ratio:1;margin:8px auto 10px;background:#fff;border-radius:26px;box-shadow:inset 0 0 0 4px #ffd3e2;touch-action:none;cursor:crosshair}
+#slots{display:flex;justify-content:center;gap:10px}
+#slots svg{width:66px;height:66px;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 3px #ecdfe8}
+#slots svg.ok{box-shadow:inset 0 0 0 4px var(--leaf)}
+.guide{stroke-dasharray:2 13;opacity:.38}
+@media(max-width:760px){#train{padding-top:150px}}
+</style>
+<section id="train" class="layer" hidden>
+  <div class="card">
+    <h2 id="tname"></h2>
+    <svg id="paper" viewBox="0 0 300 300" role="img" aria-label="Çizim kağıdı"></svg>
+    <div id="slots"></div>
+  </div>
+</section>
+
+<style>
+#ask,#quiz,#end{background:#3a214873}
+.ch{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:14px}
+.ch button{width:128px;padding:10px 6px 8px;border-radius:26px;background:#fff;box-shadow:0 6px 0 #e6d6e2,inset 0 0 0 3px #ecdfe8;font-weight:800;font-size:19px;transition:background .3s}
+.ch svg{display:block;width:92px;height:92px;margin:0 auto 2px}
+.ch .yes{background:#d4f5cf}.ch .no{background:#ffe0d6;animation:talk .12s 5 alternate}
+#ask h2,#quiz h2,#end h2{font-size:clamp(25px,4vw,34px);line-height:1.12;font-weight:800;max-width:17em;margin-inline:auto}
+#end{background:#3a214822}
+#gal{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 6px;max-width:560px}
+#gal svg{width:74px;height:74px;background:#fff;border-radius:16px;box-shadow:inset 0 0 0 3px #ffd3e2}
+#end p{font-size:20px;max-width:27em;margin:6px auto 14px}
+#end .t2{display:block;margin:16px auto 0;font-weight:700;text-decoration:underline;min-height:44px}
+</style>
+<section id="ask" class="layer" hidden><div class="card"><h2 id="askt"></h2><div class="ch" id="askc"></div></div></section>
+<section id="quiz" class="layer" hidden><div class="card"><h2 id="qt"></h2><div class="ch" id="qc"></div><button class="big" id="qn" style="margin-top:20px" hidden>Devam</button></div></section>
+<section id="end" class="layer" hidden><div class="card">
+  <h2>Bahçe yeşerdi! Yapay zekayı sen eğittin.</h2>
+  <div id="gal"></div>
+  <p>Kalem hiçbir şey bilmiyordu. Güneşi, bulutu, tohumu ve solucanı senin bu çizimlerinden öğrendi.</p>
+  <button class="big" id="again">Yeni çocuk oynasın</button>
+  <button class="t2" id="teach2">Öğretmen raporunu aç</button>
+</div></section>
+
+<style>
+#panel{background:#fff;place-items:start center;user-select:text;-webkit-user-select:text;padding:20px 16px 48px}
+#panel>div{width:100%;max-width:820px}
+#panel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#panel h2{font-size:32px;font-weight:800;line-height:1.1}
+#panel h3{font-size:22px;margin:26px 0 6px;font-weight:800}
+#panel p,#panel li,#panel td,#panel th{font-size:17px}
+#panel ul{margin:0;padding-left:20px}
+#panel table{border-collapse:collapse;width:100%}
+#panel th,#panel td{text-align:left;padding:9px 12px 9px 0;border-bottom:2px solid #f0e6ee;vertical-align:top}
+#panel .scroll{overflow-x:auto}
+</style>
+<section id="panel" class="layer" hidden><div>
+  <header><h2>Öğretmen sayfası</h2><button id="close">Oyuna dön</button></header>
+  <h3>Bu oturumun raporu</h3>
+  <div id="rep"></div>
+
+  <h3>Oyunun ölçütleri</h3>
+  <table>
+    <tr><th>Süre</th><td>Çitteki salyangoz yürür, karşıya varınca akşam olur. Geri sayım ve kaybetme yoktur; bitkiler ertesi gün büyümeye devam eder. Gerçek süre rapora yazılır.</td></tr>
+    <tr><th>Puan</th><td>Her büyüme adımı 1, açan her çiçek 3, bahçeyi ilk günde bitirmek 2 yıldız kazandırır. Yanlış denemede yıldız eksilmez.</td></tr>
+    <tr><th>Zorluk</th><td>Üç bölüm vardır. Oyun çocuğun denemelerine göre ipucunu erken ya da geç verir, bitkilerin dayanıklılığını artırır ya da azaltır.</td></tr>
+    <tr><th>Kazanım</th><td>Bitkilerin su, ışık ve sağlıklı toprağa ihtiyaç duyduğunu, ihtiyacın bitkiden bitkiye değiştiğini deneyerek keşfeder. MEB okul öncesi programında FAB.1 (bilimsel gözlem yapabilme) ile ilişkilidir.</td></tr>
+  </table>
+  <h3>Yapay zeka burada ne yapıyor?</h3>
+  <p>Küçük bir sinir ağı, çocuğun kendi çizimleriyle bu cihazın tarayıcısında eğitilir. Çizimler hiçbir yere gönderilmez. Kalem yanılınca çocuk doğrusunu gösterir ve ağ yeniden eğitilir.</p>
+  <h3>Ses</h3>
+  <p>Kalemi ve bitkileri gerçek bir insan sesi konuşturuyor. Konuşma balonuna dokununca son replik tekrarlanır. Sergi gürültülüyse müziği kapatmak konuşmaları öne çıkarır.</p>
+  <div class="row"><button id="vtry">Sesi dene</button><button id="mus"></button></div>
+  <h3>Birlikte konuşmak için</h3>
+  <ul><li>Kalem neden bazen yanıldı? Ona nasıl yardım ettin?</li><li>Kalemin rengini değiştirince çizdiklerini yine tanıdı mı? Neden?</li><li>Kaktüs ile nilüfere aynı miktarda su verseydik ne olurdu?</li><li>Sınıfta gerçek bir tohum eksek ilk hafta ne görürüz?</li></ul>
+  <p style="margin-top:8px">Bilimsel not: Oyunda zaman hızlandırılmıştır. Tohum, gerçekte olduğu gibi önce suyla çimlenir; ışık ihtiyacı filizlenince başlar.</p>
+  <h3>Sergi ve deneme kısayolları</h3>
+  <p>Hazır çizimlerle eğitip istediğin bölüme geçer. Oturum raporu sıfırlanmaz.</p>
+  <div class="row"><button data-lv="0">Bölüm 1: Papatya</button><button data-lv="1">Bölüm 2: Kaktüs ve nilüfer</button><button data-lv="2">Bölüm 3: Sert toprak</button><button id="reset">Her şeyi sıfırla</button></div>
+</div></section>
+
+<script>
+{
+/* ===== YAPAY ZEKA: çocuğun çizimleriyle eğitilen küçük sinir ağı ===== */
+//AI-START
+const G=8,OR=4,NF=G*G*OR+7,NH=24;
+const len=s=>{let d=0;for(let i=1;i<s.length;i++)d+=Math.hypot(s[i][0]-s[i-1][0],s[i][1]-s[i-1][1]);return d};
+const box=st=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const s of st)for(const[x,y]of s){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}return{x:a,y:b,w:c-a,h:d-b,cx:(a+c)/2,cy:(b+d)/2}};
+// Çizimi sayılara çevirir: hangi bölgede hangi yönde çizgi var + genel şekil özellikleri
+function features(st){
+  const f=new Float64Array(NF),b=box(st),m=Math.max(b.w,b.h,1),step=m/36;let tot=0,cen=0;
+  for(const s of st)for(let i=1;i<s.length;i++){
+    const[x0,y0]=s[i-1],[x1,y1]=s[i],L=Math.hypot(x1-x0,y1-y0);if(!L)continue;tot+=L;
+    const a=((Math.atan2(y1-y0,x1-x0)+Math.PI*2)%Math.PI)/Math.PI*OR,o=Math.floor(a)%OR,q=a-Math.floor(a),n=Math.max(1,Math.ceil(L/step));
+    for(let j=0;j<n;j++){const t=(j+.5)/n,u=(x0+(x1-x0)*t-b.cx)/m,v=(y0+(y1-y0)*t-b.cy)/m;
+      if(Math.hypot(u,v)<.3)cen+=L/n;
+      const gx=(u+.5)*(G-1),gy=(v+.5)*(G-1),ix=Math.min(G-2,Math.max(0,Math.floor(gx))),iy=Math.min(G-2,Math.max(0,Math.floor(gy))),fx=gx-ix,fy=gy-iy;
+      for(const[dx,dy,w]of[[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]){const c=((iy+dy)*G+ix+dx)*OR,k=w*L/n/m;f[c+o]+=k*(1-q);f[c+(o+1)%OR]+=k*q}
+    }}
+  let n2=0;for(let i=0;i<G*G*OR;i++){f[i]=Math.sqrt(f[i]);n2+=f[i]*f[i]}n2=Math.sqrt(n2)||1;for(let i=0;i<G*G*OR;i++)f[i]*=1.6/n2;
+  const big=st.reduce((a,s)=>len(s)>len(a)?s:a,st[0]),e=big[big.length-1],bl=len(big)||1;
+  let turn=0,flips=0,ps=0;const rs=[];for(let k=0;k<=24;k++)rs.push(big[Math.round(k*(big.length-1)/24)]);
+  for(let k=2;k<rs.length;k++){let d=Math.atan2(rs[k][1]-rs[k-1][1],rs[k][0]-rs[k-1][0])-Math.atan2(rs[k-1][1]-rs[k-2][1],rs[k-1][0]-rs[k-2][0]);while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;turn+=d;if(Math.abs(d)>.15){const sg=Math.sign(d);if(ps&&sg!==ps)flips++;ps=sg}}
+  const g=G*G*OR;
+  f[g]=Math.min(st.length,7)/7;f[g+1]=Math.min(tot/m,12)/9;f[g+2]=(b.w-b.h)/m*.8;f[g+3]=Math.min(1,Math.hypot(e[0]-big[0][0],e[1]-big[0][1])/bl*2);
+  f[g+4]=cen/(tot||1);f[g+5]=Math.min(Math.abs(turn)/6.3,1.5)*.6;f[g+6]=Math.min(flips,8)/8;return f}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+// Az örneği çoğaltır: aynı çizimi biraz döndürür, esnetir, titretir
+function warp(st,k){const r=(rnd()-.5)*(k==='worm'?1.4:.6),c=Math.cos(r),s=Math.sin(r),sx=(.82+rnd()*.36)*(rnd()<.5?-1:1),sy=.82+rnd()*.36,b=box(st),j=Math.max(b.w,b.h)*.022;
+  return st.map(q=>q.map(([x,y])=>{x=(x-b.cx)*sx+(rnd()-.5)*j;y=(y-b.cy)*sy+(rnd()-.5)*j;return[x*c-y*s,x*s+y*c]}))}
+function trainNet(samples){
+  seed=7;const cls=[...new Set(samples.map(s=>s.k))],C=cls.length,X=[],Y=[];
+  for(const k of cls){const own=samples.filter(s=>s.k===k);for(let i=0;i<42;i++){const s=own[i%own.length];X.push(features(i<own.length?s.st:warp(s.st,k)));Y.push(cls.indexOf(k))}}
+  const W=Float64Array.from({length:NF*NH},()=>(rnd()-.5)*.35),B=new Float64Array(NH),V=Float64Array.from({length:NH*C},()=>(rnd()-.5)*.35),D=new Float64Array(C);
+  const mW=new Float64Array(NF*NH),mV=new Float64Array(NH*C),h=new Float64Array(NH),o=new Float64Array(C),ix=X.map((_,i)=>i);
+  for(let ep=0;ep<26;ep++){const lr=.05*(1-ep/32);
+    for(let i=ix.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[ix[i],ix[j]]=[ix[j],ix[i]]}
+    for(const n of ix){const x=X[n];fwd(x,W,B,V,D,h,o,C);const gh=new Float64Array(NH);
+      for(let c=0;c<C;c++){const g=o[c]-(c===Y[n]?.94:.06/(C-1||1));for(let q=0;q<NH;q++){gh[q]+=g*V[q*C+c];const m=q*C+c;mV[m]=.8*mV[m]-lr*g*h[q];V[m]+=mV[m]}D[c]-=lr*g}
+      for(let q=0;q<NH;q++){const g=gh[q]*(1-h[q]*h[q]);if(!g)continue;for(let i=0;i<NF;i++){const m=q*NF+i;mW[m]=.8*mW[m]-lr*g*x[i];W[m]+=mW[m]}B[q]-=lr*g}}}
+  return{cls,W,B,V,D,C,X,Y}}
+function fwd(x,W,B,V,D,h,o,C){for(let q=0;q<NH;q++){let a=B[q];const r=q*NF;for(let i=0;i<NF;i++)a+=W[r+i]*x[i];h[q]=Math.tanh(a)}
+  let mx=-1e9;for(let c=0;c<C;c++){let a=D[c];for(let q=0;q<NH;q++)a+=V[q*C+c]*h[q];o[c]=a;if(a>mx)mx=a}let s=0;for(let c=0;c<C;c++)s+=o[c]=Math.exp(o[c]-mx);for(let c=0;c<C;c++)o[c]/=s}
+function guess(net,st){const x=features(st),h=new Float64Array(NH),o=new Float64Array(net.C);fwd(x,net.W,net.B,net.V,net.D,h,o,net.C);
+  let b=0;for(let c=1;c<net.C;c++)if(o[c]>o[b])b=c;let near=1e9;net.X.forEach((y,i)=>{if(net.Y[i]!==b)return;let d=0;for(let j=0;j<NF;j++)d+=(x[j]-y[j])**2;near=Math.min(near,d)});
+  return{k:net.cls[b],p:o[b],near:Math.sqrt(near)}}
+/* Şablonlar: kesik çizgili kılavuzlar ve hazır örnekler (0-300 kağıt) */
+const arc=(cx,cy,rx,ry,a,b,n=30)=>Array.from({length:n+1},(_,i)=>{const t=a+(b-a)*i/n;return[cx+Math.cos(t)*rx,cy+Math.sin(t)*ry]}),P=Math.PI;
+const TPL={
+  sun:[arc(150,150,54,54,-P/2,P*1.5,40),...[0,1,2,3,4,5].map(i=>{const a=i*P/3-P/2;return arc(0,0,0,0,0,0,8).map((_,j)=>[150+Math.cos(a)*(74+j*5),150+Math.sin(a)*(74+j*5)])})],
+  cloud:[[...arc(88,172,40,36,P*.55,P*1.42,14),...arc(122,122,42,40,P*1.08,P*1.75,14),...arc(186,126,40,38,P*1.22,P*1.98,14),...arc(222,174,38,34,P*1.5,P*2.42,14),[150,210],[82,207]]],
+  seed:[[[150,62],[136,92],[116,128],...arc(150,172,52,56,P*1.12,-P*.12,30),[184,128],[164,92],[150,62]]],
+  worm:[Array.from({length:49},(_,i)=>[40+i*4.6,150-Math.sin(i/48*P*5)*42])]
+};
+//AI-END
+
+/* ===== ÇİZİMLER ===== */
+const $=i=>document.getElementById(i),rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const NAME={sun:'güneş',cloud:'bulut',seed:'tohum',worm:'solucan'};
+const path=s=>'M'+s.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L');
+const PENS=[['Pembe','#ff4f8b','#d93672','#ff8db4'],['Kırmızı','#e8332f','#b9201f','#ff7a70'],['Turuncu','#ff8a1f','#dd6a05','#ffb56b'],['Yeşil','#2fa84f','#1f8039','#74d18c'],['Turkuaz','#12b0b5','#0b8489','#6fdadd'],['Mavi','#2f7de0','#1f5db0','#82b4f5'],['Mor','#8e4fd8','#6c35ad','#bd92ee'],['Gökkuşağı','rb','#00000022','#ffffff77']];
+const RB=['#e8332f','#ff8a1f','#f5b800','#2fa84f','#2f7de0','#8e4fd8'];
+const penC=()=>PENS[S.pen][1];
+// Gökkuşağı kalem: çizgiyi eşit uzunlukta renkli parçalara böler
+function rainbow(st,w){let i=0,d=0,o='';const L=w*3.2;for(const s of st){let c=[s[0]];for(let j=1;j<s.length;j++){c.push(s[j]);d+=Math.hypot(s[j][0]-s[j-1][0],s[j][1]-s[j-1][1]);if(d>L||j===s.length-1){o+=`<path d="${path(c)}" fill="none" stroke="${RB[i%6]}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;c=[s[j]];if(d>L){i++;d=0}}}}return o}
+const ink=(st,w=11,c=penC(),x='')=>c==='rb'?rainbow(st,w):st.map(s=>`<path d="${path(s)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`).join('');
+const mini=st=>{const b=box(st),m=Math.max(b.w,b.h,40)*1.3;return`<svg class="ok" viewBox="${b.cx-m/2} ${b.cy-m/2} ${m} ${m}">${ink(st,m/22)}</svg>`};
+const eyes=(d=11,r=5,c='#3a2148')=>`<circle cx="${-d}" r="${r}" fill="${c}"/><circle cx="${d}" r="${r}" fill="${c}"/><circle cx="${-d+r*.35}" cy="${-r*.4}" r="${r*.36}" fill="#fff"/><circle cx="${d+r*.35}" cy="${-r*.4}" r="${r*.36}" fill="#fff"/>`;
+const smile=(w=9,y=7)=>`<path d="M${-w} ${y}Q0 ${y+w*1.5} ${w} ${y}Z" fill="#c2355f" stroke="#3a2148" stroke-width="2.5" stroke-linejoin="round"/>`;
+const ICON={
+  sun:`<g transform="translate(50 50)">${[0,1,2,3,4,5,6,7].map(i=>`<path transform="rotate(${i*45})" d="M-7-31L0-47 7-31Z" fill="#ff9d1f"/>`).join('')}<circle r="29" fill="#ffc928"/><path d="M-20 21A29 29 0 0 0 28-8 34 34 0 0 1-20 21Z" fill="#ffab1a"/><g transform="translate(0 -3)">${eyes()+smile()}</g></g>`,
+  cloud:`<g transform="translate(50 42)"><path d="M-34 17a18 18 0 0 1 2-35 24 24 0 0 1 43-5 20 20 0 0 1 24 40Z" fill="#fff" stroke="#9fd2ea" stroke-width="4"/><g transform="translate(0 -4)">${eyes()+smile(7)}</g>${[-22,-2,18].map((x,i)=>`<path d="M${x} ${27+i%2*7}q-7 12 0 15 7-3 0-15Z" fill="#33a9e6"/>`).join('')}</g>`,
+  seed:`<g transform="translate(50 54)"><path d="M0-42C14-20 27-8 27 9a27 27 0 0 1-54 0C-27-8-14-20 0-42Z" fill="#b9713c"/><path d="M0-42C14-20 27-8 27 9a27 27 0 0 1-38 25C14 28 20 0 0-42Z" fill="#96552b"/><g transform="translate(0 4)">${eyes(9)+smile(7,6)}</g></g>`,
+  worm:`<g transform="translate(50 54)"><path d="M-38 16C-28-18-14-18-6 6S14 26 24-10" fill="none" stroke="#f48aa0" stroke-width="19" stroke-linecap="round"/><path d="M-27-6l12 5M-9 0l-12 6M3 22l8-12" stroke="#d9637e" stroke-width="3.5" stroke-linecap="round"/><g transform="translate(25 -15)"><circle r="13" fill="#f48aa0"/>${eyes(5,3.4)}<path d="M-4 5q4 4 8 0" fill="none" stroke="#3a2148" stroke-width="2.4" stroke-linecap="round"/></g></g>`,
+  ice:`<g transform="translate(50 50)"><path d="M-17 4L0 44 17 4Z" fill="#e0a158"/><path d="M-9 4l14 27M9 4L-5 31" stroke="#b97a36" stroke-width="3"/><circle cy="-12" r="22" fill="#ff9cbc"/><path d="M-22-10a22 22 0 0 0 44 0q-6 12-12 2-8 14-14 2-8 10-18-4Z" fill="#fff"/><circle cx="4" cy="-36" r="6" fill="#d8264e"/></g>`,
+  car:`<g transform="translate(50 54)"><path d="M-22-10q4-20 20-20h8q14 0 20 20Z" fill="#bfeaf7"/><rect x="-40" y="-10" width="80" height="25" rx="11" fill="#e8433f"/><path d="M-40 4h80q0 11-11 11h-58q-11 0-11-11Z" fill="#b92c33"/><circle cx="-21" cy="16" r="10" fill="#3a2148"/><circle cx="21" cy="16" r="10" fill="#3a2148"/><circle cx="-21" cy="16" r="4" fill="#fff"/><circle cx="21" cy="16" r="4" fill="#fff"/></g>`
+};
+const icon=k=>`<svg viewBox="0 0 100 100" aria-hidden="true">${ICON[k]}</svg>`;
+const penArt=(m,i=S.pen)=>{const[,c,d,l]=PENS[i],rb=c==='rb',tip=rb?RB[5]:c;return`<svg viewBox="0 0 100 130" aria-hidden="true"><g transform="rotate(8 50 65)">
+ <path d="M27 86L50 126 73 86Z" fill="#ffe1b8"/><path d="M50 126L42 112h16Z" fill="${tip}"/>
+ ${rb?RB.map((q,j)=>`<rect x="27" y="${22+j*11}" width="46" height="11.500" fill="${q}"/>`).join(''):`<rect x="27" y="22" width="46" height="66" fill="${c}"/>`}<rect x="59" y="22" width="14" height="66" fill="${d}"/><rect x="33" y="22" width="6" height="66" fill="${l}"/>
+ <path d="M27 86q6 9 12 0 6 9 12 0 6 9 11 0 6 9 11 0" fill="${tip}"/><rect x="25" y="15" width="50" height="12" rx="4" fill="#ffc928"/>
+ <path d="M50-14l7 14 15 2-11 11 3 15-14-7-14 7 3-15-11-11 15-2Z" fill="#ffe26b" stroke="#ffab1a" stroke-width="3" stroke-linejoin="round"/>
+ <g transform="translate(50 52)">${m==='think'?`<circle cx="-11" cy="0" r="8" fill="#fff"/><circle cx="11" cy="0" r="8" fill="#fff"/><circle cx="-9" cy="-3" r="4" fill="#3a2148"/><circle cx="13" cy="-3" r="4" fill="#3a2148"/><circle cy="15" r="4" fill="#3a2148"/>`:m==='oops'?`<circle cx="-11" r="9" fill="#fff"/><circle cx="11" r="9" fill="#fff"/><circle cx="-11" r="3.5" fill="#3a2148"/><circle cx="11" r="3.5" fill="#3a2148"/><path d="M-8 18q4-6 8 0t8 0" fill="none" stroke="#3a2148" stroke-width="3" stroke-linecap="round"/>`:`<circle cx="-11" r="8" fill="#fff"/><circle cx="11" r="8" fill="#fff"/><circle cx="-10" r="4.6" fill="#3a2148"/><circle cx="12" r="4.6" fill="#3a2148"/>${smile(9,11)}`}</g></g></svg>`};
+
+const mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,'0')).join('');
+/* Bitki türleri: su ve ışık aralıkları (0-100) */
+const SP={
+  daisy:{ad:'Papatya',w:[30,75],l:[30,85],use:6},
+  cactus:{ad:'Kaktüs',w:[8,42],l:[45,101],use:3},
+  lily:{ad:'Nilüfer',w:[55,101],l:[30,85],use:6},
+  sunf:{ad:'Ayçiçeği',w:[28,75],l:[50,101],use:6}
+};
+const tol=()=>[6,0,0][S.skill],lim=p=>{const s=SP[p.sp],t=tol(),n=S.skill===2?4:0;return{w0:s.w[0]-t,w1:s.w[1]+t-(s.w[1]<100?n:0),l0:s.l[0]-t,l1:s.l[1]+t}};
+function mood(p){if(!p.on)return'empty';if(p.hard)return'hard';const r=lim(p);
+  if(p.w>r.w1)return'soggy';const dw=r.w0-p.w,dl=p.g?r.l0-p.l:0;if(dw>0||dl>0)return dw>=dl?'dry':'dim';if(p.l>r.l1&&p.g)return'hot';return'ok'}
+const NEED={empty:'seed',hard:'worm',soggy:'sun',dry:'cloud',dim:'sun',hot:'cloud'};
+const TINT={ok:['#3fae5a','#2c8a49'],dry:['#b7a04f','#927c36'],dim:['#c5d487','#a3b566'],soggy:['#4c9c92','#357a74'],hot:['#8fae3f','#6e8a2c'],hard:['#9fa86a','#7f8850'],empty:['#3fae5a','#2c8a49']};
+function face(m,s=1,c='#3a2148'){const e={
+  ok:eyes(12,6,c)+smile(9,8)+`<circle cx="-22" cy="8" r="5" fill="#ff7f9f" opacity=".6"/><circle cx="22" cy="8" r="5" fill="#ff7f9f" opacity=".6"/>`,
+  dry:eyes(12,5,c)+`<path d="M-20-10l9-4M20-10l-9-4" stroke="${c}" stroke-width="3" stroke-linecap="round"/><path d="M-9 12h18" stroke="${c}" stroke-width="3" stroke-linecap="round"/><path d="M-1 12h9v7a4.500 4.500 0 0 1-9 0Z" fill="#ff7f9f"/>`,
+  dim:`<path d="M-19 0q7 7 14 0M5 0q7 7 14 0" fill="none" stroke="${c}" stroke-width="3.500" stroke-linecap="round"/><ellipse cy="14" rx="5" ry="6" fill="${c}"/>`,
+  soggy:`<circle cx="-12" r="8" fill="#fff"/><circle cx="12" r="8" fill="#fff"/><circle cx="-12" r="3" fill="#3a2148"/><circle cx="12" r="3" fill="#3a2148"/><path d="M-11 15q4-6 8 0t8 0 7 0" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`,
+  hot:`<path d="M-18-5l8 5-8 5M18-5l-8 5 8 5" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M-7 14q7-7 14 0" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/><path d="M27-16q-6 10 0 13 6-3 0-13Z" fill="#33a9e6"/>`};
+  e.hard=e.dim;return`<g transform="scale(${s})">${e[m]||e.ok}</g>`}
+const leaf=(x,y,r,s,c)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0 0C12-26 46-28 64-6 46 14 16 16 0 0Z" fill="${c[0]}"/><path d="M0 0C20 0 44 0 64-6 46 14 16 16 0 0Z" fill="${c[1]}"/></g>`;
+const petals=(n,rx,ry,d,c,o=0)=>Array.from({length:n},(_,i)=>`<ellipse transform="rotate(${i*360/n+o})" cy="${-d}" rx="${rx}" ry="${ry}" fill="${c}"/>`).join('');
+const stem=(h,c,w=13)=>`<path d="M0 4C-10 ${-h*.35} 10 ${-h*.65} 0 ${-h}" fill="none" stroke="${c[1]}" stroke-width="${w}" stroke-linecap="round"/><path d="M-2 0C-12 ${-h*.35} 8 ${-h*.65} -2 ${-h}" fill="none" stroke="${c[0]}" stroke-width="${w*.55}" stroke-linecap="round"/>`;
+const seedling=(m,c)=>stem(46,c,10)+leaf(0,-40,-28,.8,c)+`<g transform="scale(-1 1)">${leaf(0,-40,-28,.8,c)}</g><g transform="translate(0 -52)"><circle r="25" fill="${c[0]}"/><path d="M-17 18A25 25 0 0 0 24-6 30 30 0 0 1-17 18Z" fill="${c[1]}"/>${face(m,.82)}</g>`;
+const DRAW={
+  daisy(g,m,c){const h=[0,46,84,112,128][g];return stem(h,c)+leaf(2,-h*.3,-22,.9,c)+`<g transform="scale(-1 1)">${leaf(2,-h*.42,-20,.85,c)}</g><g transform="translate(0 ${-h})">`+(g<3?`<circle r="29" fill="${c[0]}"/><path d="M-20 21A29 29 0 0 0 28-8 34 34 0 0 1-20 21Z" fill="${c[1]}"/>${face(m)}`:g===3?petals(8,10,14,30,'#fff')+`<circle r="31" fill="${c[0]}"/>${face(m)}`:petals(12,13,27,50,'#e9ddf2',15)+petals(12,13,27,48,'#fff')+`<circle r="37" fill="#ffc928"/><path d="M-26 26A37 37 0 0 0 36-9 43 43 0 0 1-26 26Z" fill="#ffab1a"/>${face(m,1.15)}`)+'</g>'},
+  sunf(g,m,c){const h=[0,46,100,142,166][g];return stem(h,c,15)+leaf(2,-h*.25,-18,1.05,c)+`<g transform="scale(-1 1)">${leaf(2,-h*.42,-18,1.05,c)}</g><g transform="translate(0 ${-h})">`+(g<3?`<circle r="30" fill="${c[0]}"/>${face(m)}`:g===3?petals(10,9,14,32,'#ffc928')+`<circle r="33" fill="${c[0]}"/>${face(m)}`:petals(14,12,26,54,'#ff9d1f',13)+petals(14,12,26,51,'#ffcf33')+`<circle r="41" fill="#8a4b2a"/><circle r="33" fill="#a86137"/>${face(m,1.2,'#2c1526')}`)+'</g>'},
+  cactus(g,m,c){if(m==='ok')c=['#4fb286','#35896a'];const h=[0,58,92,112,122][g],w=[0,52,64,70,74][g];const arm=g>1?`<path d="M${w/2-6} ${-h*.35}h20q12 0 12-14v-16" fill="none" stroke="${c[1]}" stroke-width="21" stroke-linecap="round"/><path d="M${-w/2+6} ${-h*.5}h-18q-12 0-12-14v-12" fill="none" stroke="${c[0]}" stroke-width="21" stroke-linecap="round"/>`:'';
+    return arm+`<rect x="${-w/2}" y="${-h}" width="${w}" height="${h+8}" rx="${w/2}" fill="${c[0]}"/><path d="M${w*.12} ${-h+3}Q${w*.62} ${-h*.9} ${w/2} ${-h*.4}V${8-Math.min(w/2,h*.4)}Q${w/2} 8 ${w*.06} 8Q${w*.42} ${-h*.5} ${w*.12} ${-h+3}Z" fill="${c[1]}"/>${[[-.3,.2],[.02,.12],[.3,.24],[-.32,.78],[.32,.74]].map(([a,b])=>`<path d="M${w*a-4} ${-h*b}l4-6 4 6" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}<g transform="translate(0 ${-h*.55})">${face(m,g<2?.85:1)}</g>`+(g===3?`<ellipse cy="${-h-4}" rx="12" ry="15" fill="#ff5fa0"/>`:g===4?`<g transform="translate(0 ${-h-8})">${petals(9,9,20,17,'#d93672',20)+petals(9,8,18,15,'#ff6fab')}<circle r="10" fill="#ffc928"/></g>`:'')},
+  lily(g,m,c){const pad=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><ellipse rx="56" ry="19" cy="4" fill="${c[1]}"/><path d="M0 0L52-9A56 19 0 1 0 54 5Z" fill="${c[0]}"/></g>`;
+    return(g>1?pad(-52,-2,.8)+pad(54,4,.72):'')+pad(0,8,g>1?1.1:.85)+`<g transform="translate(0 ${g<2?-14:-24})">`+(g<3?`<circle r="${g<2?24:27}" cy="-6" fill="${c[0]}"/><g transform="translate(0 -6)">${face(m,.9)}</g>`:g===3?`<path d="M0-58C26-34 32-6 0 18-32-6-26-34 0-58Z" fill="#ff8fc0"/><path d="M0-58C26-34 32-6 0 18 14-8 12-34 0-58Z" fill="#e8609d"/><g transform="translate(0 -14)">${face(m,.85)}</g>`:[-72,72,-46,46,-20,20,0].map((r,i)=>`<path transform="rotate(${r})" d="M0-84C22-54 22-18 0 16-22-18-22-54 0-84Z" fill="${['#e8609d','#e8609d','#f679b0','#f679b0','#ff97c5','#ff97c5','#ffb8d8'][i]}"/>`).join('')+`<g transform="translate(0 -20)">${face(m,1)}</g>`)+'</g>'}
+};
+function bed(p,m){const wet=Math.min(1,p.w/80),c=mix('#c9966b','#6b3a2c',wet),d=mix('#a87650','#4f2820',wet);
+  if(p.sp==='lily'){const s=.72+.28*Math.min(1,p.w/60);return`<ellipse cy="14" rx="122" ry="40" fill="#8a5a3c"/><ellipse cy="13" rx="112" ry="33" fill="#b98a5e"/><ellipse cy="15" rx="${112*s}" ry="${32*s}" fill="#3aa7d8"/><ellipse cx="-22" cy="7" rx="${58*s}" ry="${11*s}" fill="#7fd3ee"/>`}
+  return`<ellipse cy="22" rx="98" ry="24" fill="#3a214822"/><path d="M-96 22C-84-10-40-16 0-16S84-10 96 22C60 38-60 38-96 22Z" fill="${c}"/><path d="M-96 22C-60 38 60 38 96 22 92 12 86 4 78-1 60 20-30 28-96 22Z" fill="${d}"/>`+
+  (p.hard?`<path d="M-60 6l18-8 10 12 20-14 16 12 22-10 18 14M-22 24l10-14M34 22l6-14" fill="none" stroke="#5a3426" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M-78 8l12-14 14 8-4 12ZM52 4l14-10 12 12-10 8Z" fill="#a9a2a6"/>`:wet<.2?`<path d="M-54 6l16-6 8 9M24 2l14 8 16-6" fill="none" stroke="#8a5a3c" stroke-width="3" stroke-linecap="round"/>`:'')+
+  (m==='soggy'?`<ellipse cy="14" rx="78" ry="13" fill="#4db6e4"/><ellipse cx="-16" cy="11" rx="34" ry="4" fill="#a9e2f6"/>`:'')}
+function plant(p){const m=mood(p),c=TINT[m]||TINT.ok;let b='';
+  if(p.on){const lean=m==='soggy'?13:m==='dry'?-9:0,sq=m==='dry'?.92:1;
+    const body=p.g===0?(p.sp==='lily'?`<g transform="translate(0 6) scale(.62)"><g transform="translate(-50 -60)">${ICON.seed}</g></g>`:`<path d="M0-44C13-24 24-14 24 2a24 24 0 0 1-48 0C-24-14-13-24 0-44Z" fill="#b9713c"/><g transform="translate(0 -8)">${face(m,.72)}</g><path d="M-44 4Q0-10 44 4L40 18H-40Z" fill="${mix('#c9966b','#6b3a2c',Math.min(1,p.w/80))}"/>`):p.g===1&&p.sp!=='cactus'&&p.sp!=='lily'?seedling(m,c):DRAW[p.sp](p.g,m,c);
+    b=`<g transform="translate(0 ${p.sp==='lily'?8:-6}) rotate(${p.g?lean:0}) scale(1 ${sq})"><g class="sway"><g class="${p.fresh?'pop':''}">${body}</g></g></g>`}
+  return bed(p,m)+b}
+
+/* ===== SAHNE ===== */
+const st=$('stage');let W=1000,H=700,GY=440;
+const LV=[
+  {pl:['daisy'],sec:180,sy:['seed','cloud','sun']},
+  {pl:['cactus','lily'],sec:260},
+  {pl:['daisy','cactus','sunf'],sec:340,sy:['worm'],hard:1}
+];
+const fresh=()=>({scr:'title',lv:0,samples:[],plants:[],stars:0,skill:1,streak:0,pen:0,music:true,day:1,t:0,log:[],cur:null,q:null,mute:false});
+let S=fresh(),net=null,busy=false,last=null,strokes=[],live=null,pid=null,idle=0,tq=[],voice=null;
+const pos=i=>{const n=S.plants.length,gap=Math.min(300,(W-30)/n);return W/2+(i-(n-1)/2)*gap};
+const psc=()=>{const n=S.plants.length;return Math.min(n===1?1.35:1.15,(W-30)/n/222)};
+const py=()=>H-Math.min(150,H*.17);
+function lush(){return S.scr==='title'||S.scr==='end'?1:S.plants.length?S.plants.reduce((a,p)=>a+(p.on?.1+p.g*.225:0),0)/S.plants.length:0}
+const pal=()=>{const l=lush();return{h1:mix('#cfc6a6','#8fd694',l),h2:mix('#c2ad7e','#5fbf73',l),h3:mix('#b79a68','#46a95f',l),g1:mix('#c7a672','#7ccb57',l),g2:mix('#b08e5e','#5cb14a',l),tr:mix('#a99a6e','#2f9356',l)}};
+function sky(f){const K=['#7fd3ee','#4fc0ee','#58c3ef','#f58f7c'],L=['#fff0c4','#d9f5ec','#e6f6da','#ffd98f'],i=Math.min(2,Math.floor(f*3)),t=f*3-i;return[mix(K[i],K[i+1],t),mix(L[i],L[i+1],t)]}
+function build(){const r=st.getBoundingClientRect(),w=r.width||1000,h=r.height||700,k=Math.max(560/w,640/h);W=w*k;H=h*k;GY=H-Math.min(H*.42,330);
+  st.setAttribute('viewBox',`0 0 ${W} ${H}`);const c=pal(),fy=GY+34;
+  const tree=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-9" y="-40" width="18" height="60" rx="7" fill="#8a5a3c"/><circle cx="0" cy="-86" r="52" class="soft" data-c="tr" fill="${c.tr}"/><circle cx="-34" cy="-58" r="34" class="soft" data-c="tr" fill="${c.tr}"/><circle cx="36" cy="-60" r="32" class="soft" data-c="tr" fill="${c.tr}"/><path d="M-30-104a40 40 0 0 1 44-22" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="9" stroke-linecap="round"/></g>`;
+  const post=[];for(let x=-10;x<W+30;x+=46)post.push(`<path d="M${x} ${fy+44}V${fy-12}l13-13 13 13V${fy+44}Z" fill="#fff"/><path d="M${x+18} ${fy+44}V${fy-20}l8 8V${fy+44}Z" fill="#e3d5ea"/>`);
+  const tuft=[];for(let i=0;i<Math.round(W/55);i++){const x=(i*137)%W,y=GY+92+((i*71)%Math.max(60,H-GY-110));tuft.push(`<path d="M${x} ${y}q-3-12-9-15M${x} ${y}q0-14 2-19M${x} ${y}q4-10 10-12" fill="none" class="soft" data-s="g2" stroke="${c.g2}" stroke-width="4" stroke-linecap="round"/>`)}
+  st.innerHTML=`<defs><linearGradient id="sg" x2="0" y2="1"><stop id="s0"/><stop id="s1" offset="1"/></linearGradient></defs><rect width="${W}" height="${GY+80}" fill="url(#sg)"/>
+  <g fill="#fff" opacity=".55"><ellipse cx="${W*.16}" cy="${H*.3}" rx="90" ry="15"/><ellipse cx="${W*.2}" cy="${H*.3-14}" rx="48" ry="17"/><ellipse cx="${W*.86}" cy="${H*.22}" rx="100" ry="15"/><ellipse cx="${W*.82}" cy="${H*.22-15}" rx="50" ry="18"/></g>
+  <path class="soft" data-c="h1" fill="${c.h1}" d="M0 ${GY-20}Q${W*.16} ${GY-130} ${W*.36} ${GY-52}T${W*.72} ${GY-82}T${W} ${GY-60}V${GY+80}H0Z"/>
+  <path class="soft" data-c="h2" fill="${c.h2}" d="M0 ${GY-60}Q${W*.2} ${GY-10} ${W*.46} ${GY-34}T${W} ${GY-44}V${GY+90}H0Z"/>
+  ${tree(W*.07,GY+16,1)}${tree(W*.93,GY+10,1.1)}${W>800?tree(W*.8,GY+2,.62)+tree(W*.2,GY+2,.6):''}
+  <path class="soft" data-c="h3" fill="${c.h3}" d="M0 ${GY+14}Q${W*.5} ${GY-22} ${W} ${GY+14}V${GY+90}H0Z"/>
+  <g><rect y="${fy-2}" width="${W}" height="9" fill="#efe4f3"/><rect y="${fy+20}" width="${W}" height="9" fill="#efe4f3"/>${post.join('')}</g>
+  <g id="snail"></g>
+  <path class="soft" data-c="g1" fill="${c.g1}" d="M0 ${fy+38}Q${W*.5} ${fy+18} ${W} ${fy+38}V${H}H0Z"/><path class="soft" data-c="g2" fill="${c.g2}" d="M0 ${H-54}Q${W*.4} ${H-92} ${W} ${H-40}V${H}H0Z"/>${tuft.join('')}
+  <rect id="dusk" width="${W}" height="${H}" fill="#2b2f6b" opacity="0" style="transition:opacity 1.2s" pointer-events="none"/>
+  <g id="plants"></g><g id="fx" pointer-events="none"></g><g id="ink" pointer-events="none"></g>`;
+  tint();drawPlants();clock()}
+function tint(){const c=pal();st.querySelectorAll('[data-c]').forEach(e=>e.style.fill=c[e.dataset.c]);st.querySelectorAll('[data-s]').forEach(e=>e.style.stroke=c[e.dataset.s])}
+function drawPlants(aim=-1){const g=$('plants');if(!g)return;const list=S.scr==='title'||S.scr==='end'?null:S.plants;
+  if(!list){const a=W>820?['cactus','daisy','sunf','lily']:['cactus','sunf','daisy'],n=a.length,gap=Math.min(270,(W-20)/n);g.innerHTML=a.map((s,i)=>`<g transform="translate(${W/2+(i-(n-1)/2)*gap} ${H-Math.min(110,H*.13)}) scale(${Math.min(1.2,gap/232)})">${plant({sp:s,on:1,g:4,w:s==='lily'?80:35,l:60})}</g>`).join('');return}
+  const s=psc();g.innerHTML=list.map((p,i)=>{const m=mood(p),h=p.hint&&m!=='ok'?NEED[m]:0,top=p.sp==='sunf'?-225:p.on&&p.g>1?-200:-120;
+    return`<g transform="translate(${pos(i)} ${py()}) scale(${s})">${i===aim?`<ellipse class="aim" cy="18" rx="118" ry="38" fill="#ffe26b"/>`:''}${plant(p)}${h?`<g class="think"><circle cx="38" cy="${top+46}" r="7" fill="#fffaf0"/><circle cx="50" cy="${top+28}" r="11" fill="#fffaf0"/><circle cx="66" cy="${top-20}" r="44" fill="#fffaf0"/><g transform="translate(34 ${top-52}) scale(.64)">${ICON[h]}</g></g>`:''}</g>`}).join('')}
+function clock(){const g=$('snail');if(!g)return;const L=LV[S.lv],f=S.scr==='play'||S.scr==='quiz'?Math.min(1,S.t/L.sec):S.scr==='train'?0:.3,[a,b]=sky(f);$('s0').setAttribute('stop-color',a);$('s1').setAttribute('stop-color',b);
+  if(S.scr!=='play'){g.innerHTML='';return}
+  if(!g.firstChild)g.innerHTML=`<g id="house"><rect x="-13" y="-24" width="26" height="26" rx="8" fill="#ffe8c7"/><path d="M-32-20Q0-68 32-20Z" fill="#e8433f"/><circle cx="-10" cy="-32" r="5" fill="#fff"/><circle cx="10" cy="-29" r="6" fill="#fff"/><rect x="-6" y="-14" width="12" height="16" rx="6" fill="#8a4b2a"/></g><g id="sn"><path d="M-30 0h56q13-2 13-17v-9h-12v8q0 7-10 7h-36Z" fill="#ffcf8a"/><path d="M29-26l-3-14M36-26l5-13" stroke="#e0a158" stroke-width="3.500" stroke-linecap="round"/><circle cx="26" cy="-41" r="4" fill="#3a2148"/><circle cx="42" cy="-40" r="4" fill="#3a2148"/><circle cx="-4" cy="-22" r="22" fill="#a05bd0"/><path d="M-4-22m-13 0a13 13 0 1 1 13 13 8 8 0 1 1 0-15" fill="none" stroke="#e2bdf5" stroke-width="5" stroke-linecap="round"/></g>`;
+  const y=GY+11;$('house').setAttribute('transform',`translate(${W-50} ${y})`);$('sn').setAttribute('transform',`translate(${50+(W-140)*f} ${y})`)}
+
+/* ===== SES ===== */
+let ac;const tone=(f,d=.18,v=.12,t=0,ty='triangle')=>{if(S.mute||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v,n+.02);g.gain.exponentialRampToValueAtTime(.0008,n+d);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+d+.03);if(ty==='triangle'){const h=ac.createOscillator(),q=ac.createGain();h.frequency.value=f*4;q.gain.setValueAtTime(v*.2,n);q.gain.exponentialRampToValueAtTime(.0008,n+d*.5);h.connect(q).connect(ac.destination);h.start(n);h.stop(n+d)}};
+const PENT=[262,294,330,392,440,523,587,659,784,880];
+const sfx={grow:()=>[523,659,784].forEach((f,i)=>tone(f,.25,.14,i*.09)),bloom:()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,.4,.14,i*.1)),oops:()=>[330,277].forEach((f,i)=>tone(f,.25,.1,i*.14,'sine')),tap:()=>tone(660,.1),
+  rain(){if(S.mute||!ac)return;const n=ac.sampleRate*2,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.min(1,i/9e3,(n-i)/2e4);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type='bandpass';f.frequency.value=2200;g.gain.value=.09;s.connect(f).connect(g).connect(ac.destination);s.start()}};
+// Türkçe sesler içinden en doğal olanı seçer
+let voices=[];const vs=v=>(/natural|premium|enhanced|geliş/i.test(v.name)?4:0)+(/emel|yelda|seda|filiz|female|kadın/i.test(v.name)?3:0)+(/google/i.test(v.name)?2:0);
+function pick(){try{voices=speechSynthesis.getVoices().filter(v=>/^tr/i.test(v.lang)).sort((a,b)=>vs(b)-vs(a));voice=voices[0]||null}catch{}}
+try{pick();speechSynthesis.addEventListener('voiceschanged',pick)}catch{}
+let sayN=0;
+let said=['',''];
+// who: bitki konuşuyorsa türü; ekranda adı yazılır, kendi sesiyle söylenir
+function say(id,m='ok',who=''){said=[id,who];$('saytxt').textContent=(who?SP[who].ad+': ':'')+T[id];$('pen').innerHTML=penArt(m);speak(id,who)}
+// Kayıtlı seslendirme. Kayıt yüklenemezse cihazın Türkçe sesi okur
+const BUF={};let src=null;const key=(id,w)=>w?id+'-'+w:id,dur=(id,w='')=>(SES[key(id,w)]||1.5)*1000;
+const load=k=>BUF[k]||(BUF[k]=fetch('ses/'+k+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b)).catch(()=>{delete BUF[k];return null}));
+async function preload(){for(const k of Object.keys(SES)){if(!BUF[k])await load(k)}}
+const hush=()=>{try{src?.stop()}catch{}src=null;try{bab?.disconnect()}catch{}try{speechSynthesis.cancel()}catch{}};
+// Masalsı okuma: her karakterin kendi tonu var, soru ve ünlemlerde ses yükselir
+const TON={'':[1.5,.92],daisy:[1.85,1],cactus:[1.05,.86],lily:[1.35,.8],sunf:[1.65,.95]};
+function speak(id,who=''){const t=T[id],n=++sayN,p=$('pen');p.classList.add('talk');const stop=()=>{if(n===sayN){p.classList.remove('talk');duck(1)}};setTimeout(stop,dur(id,who)+150);
+  hush();if(S.mute)return;duck(.3);if(!ac)return;
+  load(key(id,who)).then(b=>{if(n!==sayN||S.mute)return;if(!b)return device(t,who,stop);const o=src=ac.createBufferSource(),g=ac.createGain();g.gain.value=1.15;o.buffer=b;o.connect(g).connect(ac.destination);o.onended=stop;o.start()})}
+function device(t,who,stop){if(!voice)return babble(t,who);
+  try{const parts=t.match(/[^.!?…]+[.!?…]+/g)||[t],[pi,ra]=TON[who];parts.forEach((q,i)=>{const e=q.trim().slice(-1),u=new SpeechSynthesisUtterance(q.trim());u.voice=voice;u.lang='tr-TR';u.pitch=Math.min(2,pi+(e==='?'?.2:e==='!'?.12:e==='…'?-.15:0)+(i%2?.06:0));u.rate=ra+(e==='!'?.06:e==='…'?-.14:0);if(i===parts.length-1)u.onend=stop;speechSynthesis.speak(u)})}catch{}}
+// Cihazda Türkçe ses yoksa kalem kendi dilinde mırıldanır
+const VOW={a:[850,1300],e:[520,1900],'ı':[380,1400],i:[320,2300],o:[480,900],'ö':[420,1600],u:[340,800],'ü':[320,1800]};let bab=null;
+function babble(t,who){if(!ac)return;try{bab?.disconnect()}catch{}bab=ac.createGain();bab.connect(ac.destination);const f0=230*TON[who][0];let at=ac.currentTime+.05,k=0;
+  for(const c of t.toLocaleLowerCase('tr')){if(k>34)break;const v=VOW[c];if(!v){if(/[ ,]/.test(c))at+=.035;else if(/[.!?…]/.test(c))at+=.16;continue}k++;
+    const o=ac.createOscillator(),g=ac.createGain(),f=f0*(1+.16*Math.sin(k*1.7)+.06*Math.sin(k*.6));o.type='sawtooth';o.frequency.setValueAtTime(f*.94,at);o.frequency.linearRampToValueAtTime(f*1.07,at+.09);
+    for(const[i,q]of v.entries()){const b=ac.createBiquadFilter();b.type='bandpass';b.frequency.value=q*1.2;b.Q.value=6;const w=ac.createGain();w.gain.value=i?.5:1;o.connect(b).connect(w).connect(g)}
+    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.2,at+.02);g.gain.linearRampToValueAtTime(0,at+.11);g.connect(bab);o.start(at);o.stop(at+.12);at+=.118}}
+/* Müzik kutusu: bu oyun için yazılmış kısa bir ninni (3/4) */
+let mg=null,mi=0,mt=0;const N={C4:262,D4:294,E4:330,G4:392,A4:440,C5:523,D5:587,E5:659,G5:784,A5:880,F3:175,G3:196,A3:220,C3:131};
+const MEL='E5 - G5 C5 - - D5 - E5 A4 - - C5 - D5 E5 - G5 D5 - - - - - E5 - G5 A5 - G5 E5 - D5 C5 - - A4 - C5 D5 - E5 C5 - - - - -'.split(' '),BAS=['C3','A3','F3','G3','C3','G3','C3','A3','F3','C3','A3','F3','G3','C3','F3','C3'];
+const duck=v=>{if(mg)mg.gain.setTargetAtTime(v*.5,ac.currentTime,.15)};
+function box1(f,t,v,d){for(const[k,a,e]of[[1,1,d],[3.98,.28,d*.28]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*k;g.gain.setValueAtTime(v*a,t);g.gain.exponentialRampToValueAtTime(.0005,t+e);o.connect(g).connect(mg);o.start(t);o.stop(t+e+.02)}}
+setInterval(()=>{if(!ac||ac.state!=='running'||document.hidden||S.mute||!S.music){mt=0;return}if(!mg){mg=ac.createGain();mg.gain.value=.5;mg.connect(ac.destination)}
+  if(mt<ac.currentTime)mt=ac.currentTime+.1;while(mt<ac.currentTime+.6){const n=MEL[mi%48];if(n!=='-')box1(N[n],mt,.1,1.5);if(mi%3===0)box1(N[BAS[mi/3%16]]*2,mt,.05,1.8);mi=(mi+1)%48;mt+=.34}},200);
+function hud(){$('score').innerHTML=`<svg viewBox="0 0 24 24"><path d="M12 1l3.300 7 7.700.9-5.700 5.200 1.600 7.600L12 18l-6.900 3.700 1.600-7.600L1 8.900 8.700 8Z" fill="#ffc928" stroke="#e08a00" stroke-width="1.500" stroke-linejoin="round"/></svg>${S.stars}`;
+  $('mute').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="#3a2148" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9Z" fill="#3a2148"/>${S.mute?'<path d="M17 9l5 6M22 9l-5 6"/>':'<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'}</svg>`}
+const wait=(ms,f)=>{const g=gen;setTimeout(()=>g===gen&&f(),ms)};let gen=0;
+function show(s){S.scr=s;for(const i of['title','train','quiz','end'])$(i).hidden=i!==s;$('ask').hidden=true;$('fix').hidden=true;$('hud').hidden=s==='title'||s==='end';hud()}
+
+/* ===== REPLİKLER: [kimlik, metin]. Kaydı ses/<kimlik>.mp3 dosyasındadır;
+   bitkilerin söyledikleri tür adıyla ayrılır: ses/dry-cactus.mp3 ===== */
+const T=Object.fromEntries([
+ ['kalem_sec','Benim rengim ne olsun? Kalemini seç!'],
+ ['renk0','Pembe!'],['renk1','Kırmızı!'],['renk2','Turuncu!'],['renk3','Yeşil!'],['renk4','Turkuaz!'],['renk5','Mavi!'],['renk6','Mor!'],['renk7','Gökkuşağı! Rengârenk oldum!'],
+ ['ogret_seed','Merhaba! Ben sihirli kalemim. Ama daha hiçbir şey bilmiyorum! Bana tohum çizmeyi öğretir misin?'],
+ ['ogret_cloud','Şimdi sıra bulutta! Pofuduk bulut nasıl çizilir?'],
+ ['ogret_sun','Bir de güneş! Işıl ışıl güneş nasıl çizilir?'],
+ ['ogret_worm','Aa, yeni bir arkadaş! Kıvrıl kıvrıl solucan nasıl çizilir?'],
+ ['bir_daha','Hımm, demek böyleymiş! Bir tane daha çizer misin?'],
+ ['son_bir','Son bir tane daha! Bu sefer çizgiler yok, sen nasıl istersen.'],
+ ['dusun','Dur bakayım… Düşünüyorum, düşünüyorum…'],
+ ['ogrendim','Buldum! Artık çizdiklerini tanıyorum. Haydi bahçeye uçalım!'],
+ ['bolum0','Bir varmış, bir yokmuş, kupkuru bir bahçe varmış. Haydi, toprağın üstüne bir tohum çizelim!'],
+ ['bolum1','Burada iki arkadaş yaşayacakmış: kaktüs ile nilüfer. Hangisinin üstüne çizersen, sihir ona gidermiş!'],
+ ['bolum2','Of of of, bu toprak taş gibi sertmiş! Toprağı gıdıklayıp yumuşatan minik arkadaşı çağıralım mı?'],
+ ['bildim_seed','Minik tohum!'],['bildim_cloud','Pofuduk bulut!'],['bildim_sun','Işıl ışıl güneş!'],['bildim_worm','Kıvrıl kıvrıl solucan!'],
+ ['bilemedim','Hımm, bunu bilemedim. Ne çizdin?'],
+ ['yanlis','Aa, yanlış mı bildim? Ne çizmiştin?'],
+ ['tesekkur','Teşekkür ederim! Bunu şimdi öğrendim.'],
+ ['sildim','Hop, sildim! Yeniden çizebilirsin.'],
+ ['ektik','Tohum yatağına girdi. Şşş, uyuyor! Onu ne uyandırır acaba?'],
+ ['ektik_sert','Tohum yatağına girdi ama toprak çok sert. Minik kökleri sıkıştı!'],
+ ['dolu','Burada zaten bir arkadaş yaşıyor! Acaba başka ne istiyor?'],
+ ['bos_bulut','Toprak ıslandı ama burada tohum yok ki!'],
+ ['bos_gunes','Toprak ısındı ama burada tohum yok ki!'],
+ ['sert','Toprak çok sert, tohum kıpırdayamıyor!'],
+ ['solucan','Kıtır kıtır, fıtır fıtır! Solucan tünel açtı, toprak pamuk gibi oldu!'],
+ ['solucan2','Solucan toprağı gıdıkladı, toprak hop hop kabardı!'],
+ ['mutlu','Bu çiçek zaten çok mutlu!'],
+ ['filiz','Günaydın minik tohum! Bak, filizlendi!'],
+ ['buyu','Oh, büyüyorum, büyüyorum!'],
+ ['dry','Ah, dilim damağım kurudu!'],
+ ['dim','Hava kapkaranlık… Uykum geldi.'],
+ ['soggy','Şıpır şıpır su oldum, üşüdüm!'],
+ ['hot','Of of, terledim, piştim!'],
+ ['acti_daisy','Yaşasın! Papatya çiçek açtı!'],['acti_cactus','Yaşasın! Kaktüs çiçek açtı!'],['acti_lily','Yaşasın! Nilüfer çiçek açtı!'],['acti_sunf','Yaşasın! Ayçiçeği çiçek açtı!'],
+ ['aksam','Salyangoz evine vardı, akşam oldu. Bütün bitkiler mışıl mışıl uyuyor…'],
+ ['sabah','Günaydın! Yeni bir gün başladı, bahçemiz bizi bekliyor.'],
+ ['soru0','Papatya büyümek için neler istedi? İki tane bul.'],
+ ['evet0','Evet! Papatya su ve ışık ile büyüdü.'],
+ ['hayir0','Hi hi hi! Çiçekler dondurma yemez ki!'],
+ ['soru1','Hangi arkadaşımız az su ile yaşar?'],
+ ['evet1','Evet! Her bitki aynı miktarda su istemez.'],
+ ['hayir1','Nilüfer suyun içinde yaşar, çok su ister.'],
+ ['soru2','Sert toprağı kim yumuşattı?'],
+ ['evet2','Evet! Solucanlar toprağı havalandırır.'],
+ ['hayir2','Hımm, o değil. Toprağın altında kim yaşıyordu?'],
+ ['devam','Kaldığımız yerden devam!'],
+ ['son','Masalımız burada bitti, bahçe yemyeşil oldu. Yapay zekayı sen eğittin!']
+]);
+
+// Kayıtların saniye olarak süreleri; oyun, replik bitmeden sonraki adıma geçmez
+const SES={"acti_cactus":2.76,"acti_daisy":2.82,"acti_lily":2.87,"acti_sunf":2.89,"aksam":5.1,"bildim_cloud":1.35,"bildim_seed":1.22,"bildim_sun":1.56,"bildim_worm":1.75,"bilemedim":2.97,"bir_daha":3.82,"bolum0":6.11,"bolum1":6.93,"bolum2":7.14,"bos_bulut":3.03,"bos_gunes":2.9,"buyu-daisy":2.58,"buyu-cactus":2.79,"buyu-lily":3.04,"buyu-sunf":2.71,"devam":1.84,"dim-daisy":2.56,"dim-cactus":2.77,"dim-lily":3.02,"dim-sunf":2.69,"dolu":3.9,"dry-daisy":2.23,"dry-cactus":2.41,"dry-lily":2.64,"dry-sunf":2.34,"dusun":4.28,"ektik":4.82,"ektik_sert":4.49,"evet0":3.35,"evet1":3.2,"evet2":3.07,"filiz":2.97,"hayir0":2.95,"hayir1":3.42,"hayir2":4.2,"hot-daisy":2.22,"hot-cactus":2.4,"hot-lily":2.63,"hot-sunf":2.33,"kalem_sec":2.94,"mutlu":2.07,"ogrendim":3.85,"ogret_cloud":3.71,"ogret_seed":6.57,"ogret_sun":3.57,"ogret_worm":4.87,"renk0":0.91,"renk1":1.03,"renk2":1.04,"renk3":1.0,"renk4":1.08,"renk5":0.91,"renk6":0.83,"renk7":2.54,"sabah":3.84,"sert":2.94,"sildim":2.75,"soggy-daisy":2.5,"soggy-cactus":2.71,"soggy-lily":2.95,"soggy-sunf":2.63,"solucan":5.46,"solucan2":3.91,"son":5.4,"son_bir":4.23,"soru0":3.39,"soru1":2.59,"soru2":2.05,"tesekkur":2.6,"yanlis":3.26};
+
+/* ===== ÇİZME ===== */
+function pad(el,on){
+  const loc=e=>{const m=el.getScreenCTM(),q=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());return[q.x,q.y]};
+  el.addEventListener('pointerdown',e=>{if(pid!==null||!on.ready())return;audio();pid=e.pointerId;try{el.setPointerCapture(pid)}catch{}clearTimeout(idle);$('wait').classList.remove('on');live=[loc(e)];strokes.push(live);on.draw(strokes);e.preventDefault()});
+  el.addEventListener('pointermove',e=>{if(e.pointerId!==pid||!live)return;for(const q of(e.getCoalescedEvents?.()||[e])){const p=loc(q),l=live[live.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>on.min){live.push(p);if(live.length%7===0)tone(PENT[Math.max(0,Math.min(9,Math.floor((1-p[1]/on.h())*10)))],.14,.05)}}on.draw(strokes)});
+  const up=e=>{if(e.pointerId!==pid)return;pid=null;live=null;clearTimeout(idle);void $('wait').offsetWidth;$('wait').classList.add('on');idle=setTimeout(()=>{$('wait').classList.remove('on');const s=strokes.filter(q=>q.length>1);strokes=[];const L=s.reduce((a,q)=>a+len(q),0);if(L<on.small){on.draw([]);return}on.done(s)},1400)};
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}
+const audio=()=>{try{if(!ac){ac=new(window.AudioContext||webkitAudioContext)();preload()}ac.resume()}catch{}};
+const near=s=>{const x=box(s).cx;let b=0;S.plants.forEach((_,i)=>{if(Math.abs(pos(i)-x)<Math.abs(pos(b)-x))b=i});return b};
+let aimed=-1;
+pad(st,{ready:()=>S.scr==='play'&&!busy,min:2.5,h:()=>H,small:40,draw(s){const f=s.filter(q=>q.length>1);$('ink').innerHTML=ink(f,20,'#ffffffaa')+ink(f,11);if(f.length){const a=near(f);if(a!==aimed){aimed=a;drawPlants(a)}}else if(aimed>=0){aimed=-1;drawPlants()}},done:cast});
+pad($('paper'),{ready:()=>S.scr==='train'&&!busy,min:1.5,h:()=>300,small:45,draw:s=>paper(s.filter(q=>q.length>1)),done:learn});
+
+/* ===== EĞİTİM ===== */
+function train(q){S.q=q;busy=false;show('train');drawPlants();tint();clock();step()}
+const cnt=k=>S.samples.filter(s=>s.k===k).length;
+function paper(s){const k=S.q[0];$('paper').innerHTML=(cnt(k)<2?ink(TPL[k],7,'#3a2148','class="guide"'):'')+ink(s,11)}
+function step(){const k=S.q[0],n=cnt(k);$('tname').innerHTML=icon(k)+`<span>${NAME[k][0].toLocaleUpperCase('tr')+NAME[k].slice(1)}</span>`;paper([]);
+  const own=S.samples.filter(s=>s.k===k);$('slots').innerHTML=[0,1,2].map(i=>own[i]?mini(own[i].st):'<svg viewBox="0 0 10 10"></svg>').join('');
+  if(n===0)say('ogret_'+k);else say(n===1?'bir_daha':'son_bir','think')}
+function learn(s){const k=S.q[0];S.samples.push({k,st:slim(s)});sfx.grow();busy=true;paper(s);
+  wait(500,()=>{busy=false;if(cnt(k)<3)return step();S.q.shift();if(S.q.length)return step();
+    busy=true;say('dusun','think');wait(dur('dusun')+200,()=>{net=trainNet(S.samples);say('ogrendim');sfx.bloom();wait(dur('ogrendim')+300,()=>level(S.lv))})})}
+const slim=s=>s.map(q=>{const n=Math.max(1,Math.ceil(q.length/60));return q.filter((_,i)=>i%n===0||i===q.length-1).map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)])});
+
+/* ===== BAHÇE ===== */
+function level(i){S.lv=i;const L=LV[i],miss=(i===2?['seed','cloud','sun','worm']:['seed','cloud','sun']).filter(k=>cnt(k)<3);
+  if(miss.length)return train(miss);if(!net)net=trainNet(S.samples);
+  S.plants=L.pl.map(sp=>({sp,on:0,w:5,l:5,g:0,hard:!!L.hard,bad:0,hint:0}));S.t=0;S.day=1;S.streak=0;
+  S.cur={lv:i,sec:0,day:1,spells:0,help:0,hints:0,fix:0,wrongQ:0};S.log.push(S.cur);busy=false;last=null;show('play');build();say('bolum'+i)}
+const dist=p=>{const r=lim(p);return Math.max(0,r.w0-p.w,p.w-r.w1)+(p.g?Math.max(0,r.l0-p.l,p.l-r.l1):0)};
+function cast(s){aimed=-1;const t=near(s),r=guess(net,s);S.cur.spells++;
+  if(r.p<.6||r.near>1.35){sfx.oops();return ask('bilemedim',s,t)}
+  say('bildim_'+r.k);magic(s,r.k,t)}
+function ask(q,s,t,undo){busy=true;$('fix').hidden=true;drawPlants();say(q,'oops');$('askt').textContent=T[q];$('ask').hidden=false;const ks=net.cls;
+  $('askc').innerHTML=ks.map(k=>`<button data-k="${k}">${icon(k)}${NAME[k]}</button>`).join('')+'<button data-k="" style="align-self:center;padding:22px 6px">Hiçbiri, sil</button>';
+  $('askc').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('ask').hidden=true;$('ink').innerHTML='';busy=false;const k=b.dataset.k;
+    if(undo){S.plants=JSON.parse(undo.plants);S.stars=undo.stars;S.cur.help=undo.help;hud();tint()}
+    last=null;if(!k){drawPlants();return say('sildim')}
+    S.cur.fix++;S.samples.push({k,st:slim(s)});net=trainNet(S.samples);say('tesekkur');sfx.grow();$('ink').innerHTML=ink(s,11);busy=true;wait(dur('tesekkur')+100,()=>magic(s,k,t))}}
+function alive(s,k){const b=box(s),big=s.reduce((a,q)=>{const x=box([q]),y=box([a]);return x.w*x.h>y.w*y.h?q:a},s[0]),B=box([big]),f={sun:'#ffc928',cloud:'#fff',seed:'#b9713c',worm:'none'}[k],c=penC(),z=Math.max(b.w,b.h),e=big[big.length-1];
+  const w=z/(k==='worm'?9:20);return{b,z,svg:(k==='worm'?'':`<path d="${path(big)}Z" fill="${f}"/>`)+ink(s,w,c)+(k==='worm'?`<g transform="translate(${e[0]} ${e[1]}) scale(${z/170})"><circle r="17" fill="${c==='rb'?RB[0]:c}"/><circle cx="-7" r="6.500" fill="#fff"/><circle cx="7" r="6.500" fill="#fff"/>${eyes(7,4)}</g>`:`<g transform="translate(${B.cx} ${B.cy}) scale(${Math.max(.2,Math.min(B.w,B.h)/75)})">${eyes()+smile()}</g>`)}}
+function magic(s,k,t){busy=true;$('fix').hidden=true;const p=S.plants[t],undo={plants:JSON.stringify(S.plants),stars:S.stars,help:S.cur.help},a=alive(s,k),sc=psc(),px=pos(t),y0=py(),fx=$('fx');$('ink').innerHTML='';
+  const top=Math.max(H*.3,y0-(p.sp==='sunf'?330:300)*sc),size={sun:150,cloud:200,seed:62,worm:150}[k],z=size/a.z,ty=k==='seed'||k==='worm'?y0+(k==='worm'?14:-10):top;
+  fx.innerHTML=`<g id="beam"></g><g id="al">${a.svg}</g>`;const al=$('al'),bm=$('beam');al.style.transition='transform .75s cubic-bezier(.4,1.3,.6,1),opacity .4s';al.style.transform='translate(0px,0px) scale(1)';void al.getBoundingClientRect();
+  al.style.transform=`translate(${px-a.b.cx*z}px,${ty-a.b.cy*z}px) scale(${z})`;
+  wait(750,()=>{const h=y0-top;
+    if(k==='cloud'){sfx.rain();bm.innerHTML=Array.from({length:16},(_,i)=>`<path class="drop" style="--fall:${h-40}px;animation-delay:${-(i*.19%.7).toFixed(2)}s" d="M${px-80+i*10.500} ${top+20+i%3*9}q-6 13 0 16 6-3 0-16Z" fill="#33a9e6"/>`).join('')}
+    if(k==='sun'){[392,494,587].forEach((f,i)=>tone(f,.7,.08,i*.12));bm.innerHTML=`<path class="ray" d="M${px-30} ${top}L${px-120*sc} ${y0+20}H${px+120*sc}L${px+30} ${top}Z" fill="#ffe26b"/>`}
+    if(k==='seed'||k==='worm'){al.style.opacity=0;tone(k==='seed'?300:220,.2)}
+    wait(k==='seed'||k==='worm'?dur('bildim_'+k)-600:1700,()=>{al.style.opacity=0;bm.innerHTML='';effect(p,k,t);last={s,t,undo};$('fix').hidden=S.scr!=='play'||done();wait(350,()=>{fx.innerHTML='';burst(t,p.fresh);p.fresh=0;busy=done()})})})}
+const done=()=>S.plants.every(p=>p.g===4);
+function burst(t,n){if(!n)return;const x=pos(t),y=py()-120;$('fx').innerHTML=Array.from({length:12},(_,i)=>{const a=i*P/6,c=['#ffc928','#ff4f8b','#fff'][i%3];return`<g transform="translate(${x} ${y})"><circle class="spark" style="--dx:${Math.cos(a)*130}px;--dy:${Math.sin(a)*110}px" r="9" fill="${c}"/></g>`}).join('');wait(1100,()=>{if(!busy)$('fx').innerHTML=''})}
+function effect(p,k,t){const d0=dist(p),m0=mood(p);let help=null,msg='',who='';p.fresh=0;const g0=p.g;
+  if(k==='seed'){if(p.on){help=false;msg='dolu'}else{p.on=1;p.fresh=1;help=true;msg=p.hard?'ektik_sert':'ektik'}}
+  else if(k==='worm'){if(S.plants.some(q=>q.hard)){S.plants.forEach(q=>{q.hard=false;q.hint=0});help=true;msg='solucan';sfx.grow()}else{help=null;msg='solucan2'}}
+  else{// Aşırı ıslakken güneş asıl olarak kurutur, aşırı sıcakken yağmur asıl olarak serinletir: çocuk çıkmaza girmez
+    if(m0==='soggy'&&k==='sun'){p.w=Math.max(lim(p).w0+4,p.w-26);p.l=Math.min(lim(p).l1,p.l+15)}
+    else if(m0==='hot'&&k==='cloud'){p.l-=26;p.w=Math.min(lim(p).w1,p.w+8)}
+    else if(k==='cloud'){p.w=Math.min(100,p.w+30);p.l=Math.max(0,p.l-5)}else{p.l=Math.min(100,p.l+30);p.w=Math.max(0,p.w-5)}
+    if(p.g===4)msg='mutlu';
+    else if(!p.on)msg=k==='cloud'?'bos_bulut':'bos_gunes';
+    else if(p.hard){help=false;msg='sert'}
+    else{const m=mood(p);help=m==='ok'||dist(p)<d0;
+      if(m==='ok'){p.g++;p.fresh=1;S.stars++;const u=SP[p.sp].use;p.w-=u;p.l=Math.max(0,p.l-u);
+        if(p.g===4){p.w=(lim(p).w0+Math.min(100,lim(p).w1))/2;p.l=(lim(p).l0+Math.min(100,lim(p).l1))/2;S.stars+=3;sfx.bloom();msg='acti_'+p.sp}
+        else{sfx.grow();msg=p.g===1?'filiz':'buyu';if(p.g>1)who=p.sp}}
+      else{msg=m;who=p.sp}}}
+  if(help!==null){if(help){S.cur.help++;S.streak=0;p.bad=0}else{p.bad++;S.streak++;if(S.streak>=3&&S.skill>0){S.skill--;S.streak=0}}}
+  p.stuck=p.g>g0||k==='seed'?0:(p.stuck||0)+1;if(p.g>g0)p.hint=0;
+  if(p.g<4&&p.on&&(p.bad>=[1,2,4][S.skill]||p.stuck>=[3,4,5][S.skill])&&!p.hint){p.hint=1;S.cur.hints++}
+  if(help===false&&!msg)sfx.oops();
+  drawPlants();tint();hud();say(msg,'ok',who);if(done()){$('fix').hidden=true;wait(dur(msg)+700,finish)}}
+function finish(){if(S.day===1)S.stars+=2;const c=S.cur,r=c.help/(c.spells||1);if(r>=.75&&S.skill<2)S.skill++;else if(r<.45&&S.skill>0)S.skill--;c.skill=S.skill;quiz()}
+const QZ=[[['cloud','yağmur',1],['ice','dondurma',0],['sun','güneş',1]],[['cactus','kaktüs',1],['lily','nilüfer',0]],[['car','araba',0],['worm','solucan',1],['ice','dondurma',0]]];
+function quiz(){const q=QZ[S.lv];show('quiz');clock();$('qt').textContent=T['soru'+S.lv];$('qn').hidden=true;say('soru'+S.lv);
+  $('qc').innerHTML=q.map(([k,n,y])=>`<button data-y="${y}">${ICON[k]?icon(k):`<svg viewBox="-110 -165 220 205">${plant({sp:k,on:1,g:4,w:k==='lily'?80:25,l:60})}</svg>`}${n}</button>`).join('');
+  let left=q.filter(o=>o[2]).length;$('qc').onclick=e=>{const b=e.target.closest('button');if(!b||!left)return;
+    if(b.dataset.y==='1'){if(b.className==='yes')return;b.className='yes';sfx.grow();if(!--left){say('evet'+S.lv);sfx.bloom();$('qn').hidden=false;$('qn').focus({preventScroll:true})}}
+    else{S.cur.wrongQ++;b.className='';void b.offsetWidth;b.className='no';sfx.oops();say('hayir'+S.lv,'oops')}}}
+$('qn').onclick=()=>{audio();if(S.lv<2)level(S.lv+1);else finale()};
+function finale(){show('end');build();const seen=['seed','cloud','sun','worm'].flatMap(k=>S.samples.filter(s=>s.k===k).slice(0,3));$('gal').innerHTML=seen.map(s=>mini(s.st)).join('');speak('son');sfx.bloom()}
+setInterval(()=>{if(S.scr!=='play'||document.hidden||!$('panel').hidden||!$('pens').hidden||!S.cur||done())return;S.t+=.25;S.cur.sec+=.25;clock();
+  if(S.t>=LV[S.lv].sec&&!busy&&pid===null&&!strokes.length){busy=true;S.day++;S.cur.day=S.day;$('fix').hidden=true;$('dusk').setAttribute('opacity','.62');say('aksam');
+    wait(dur('aksam')+500,()=>{S.t=0;$('dusk').setAttribute('opacity','0');clock();busy=false;say('sabah')})}},250);
+
+/* ===== ÖĞRETMEN ===== */
+const mmss=s=>`${Math.floor(s/60)} dk ${Math.round(s%60)} sn`;
+function panel(){const L=S.log.filter(c=>c.spells);const nm=['Papatya','Kaktüs ve nilüfer','Sert toprak'];
+  $('rep').innerHTML=L.length?`<div class="scroll"><table><tr><th>Bölüm</th><th>Süre</th><th>Gün</th><th>Çizim</th><th>İşe yarayan</th><th>İpucu</th><th>Sonda yanlış</th></tr>${L.map(c=>`<tr><td>${nm[c.lv]}</td><td>${mmss(c.sec)}</td><td>${c.day}</td><td>${c.spells}</td><td>%${Math.round(100*Math.min(1,c.help/c.spells))}</td><td>${c.hints}</td><td>${c.wrongQ}</td></tr>`).join('')}</table></div><p style="margin-top:8px">Toplam ${S.stars} yıldız. Yapay zeka ${S.samples.length} çizimle eğitildi; çocuk onu ${L.reduce((a,c)=>a+c.fix,0)} kez düzeltti. Güncel zorluk: ${['kolay','orta','zor'][S.skill]}.</p>`:'<p>Henüz oynanmış bölüm yok. Çocuk oynadıkça süre, işe yarayan deneme oranı, ipucu sayısı ve bölüm sonu yanıtları burada görünür.</p>';
+  sound();$('panel').hidden=false;$('panel').scrollTop=0;hush()}
+function sound(){$('mus').textContent='Müzik: '+(S.music?'açık':'kapalı')}
+$('vtry').onclick=()=>{audio();speak('ogret_seed')};$('mus').onclick=()=>{audio();S.music=!S.music;sound()};
+for(const i of['teach','teach0','teach2'])$(i).onclick=panel;
+$('close').onclick=()=>{$('panel').hidden=true};
+const demo=k=>[0,1,2].forEach(()=>S.samples.push({k,st:slim(warp(TPL[k],k))}));
+document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{audio();gen++;for(const k of Object.keys(TPL))if(cnt(k)<3)demo(k);net=trainNet(S.samples);$('panel').hidden=true;level(+b.dataset.lv)});
+function reset(){gen++;const{mute,music}=S;S={...fresh(),mute,music};net=null;busy=false;last=null;strokes=[];$('panel').hidden=true;show('title');build()}
+$('reset').onclick=$('again').onclick=reset;
+let after=null;
+function pens(then){after=then;const draw=()=>{document.body.style.setProperty('--pen',penC()==='rb'?RB[5]:penC());$('plist').innerHTML=PENS.map((p,i)=>`<button data-i="${i}" aria-pressed="${i===S.pen}">${penArt('ok',i)}${p[0]}</button>`).join('')};draw();$('pens').hidden=false;speak('kalem_sec');
+  $('plist').onclick=e=>{const b=e.target.closest('button');if(!b)return;audio();S.pen=+b.dataset.i;draw();speak('renk'+S.pen);sfx.tap();$('plist').children[S.pen].focus({preventScroll:true})}}
+$('pok').onclick=()=>{audio();$('pens').hidden=true;$('pen').innerHTML=penArt('ok');after?.()};
+$('pen').onclick=()=>{audio();if(busy||pid!==null||strokes.length||!$('ask').hidden)return;pens(()=>{if(S.scr==='train')step()})};
+$('go').onclick=()=>{audio();gen++;S.lv=0;pens(()=>train(['seed','cloud','sun']))};
+$('fix').onclick=()=>{if(last&&!busy)ask('yanlis',last.s,last.t,last.undo)};
+$('mute').onclick=()=>{S.mute=!S.mute;if(S.mute)hush();hud()};
+$('say').onclick=()=>speak(...said);
+const ro=new ResizeObserver(()=>{if(pid===null){strokes=[];build()}});
+/* Sayfa güncellenirse oyun kaldığı yerden sürer */
+function boot(d){if(d?.S?.scr){setTimeout(pick);S={...fresh(),...d.S};if(S.samples.length>=9)net=trainNet(S.samples)}
+  if(S.scr==='train'&&S.q?.length){show('train');step()}else if(S.scr==='play'&&net){show('play');say('devam');if(done())finish()}else if(S.scr==='quiz')quiz();else if(S.scr==='end')finale();else{S.scr='title';show('title')}
+  document.body.style.setProperty('--pen',penC()==='rb'?RB[5]:penC());  build();ro.observe(st)}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));if(hot?.ready)hot.ready(boot);else boot(hot?.data);
+}
+</script>
+</body>
+</html>
